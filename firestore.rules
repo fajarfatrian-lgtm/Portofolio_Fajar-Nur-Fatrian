@@ -1,0 +1,339 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'fnurfatrian@gmail.com' ||
+        request.auth.token.email == 'nurfatrianfajar@gmail.com'
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidPortfolioProfile(data) {
+      return data.keys().hasAll([
+        'fullName', 'shortName', 'professionalTitle', 'tagline', 'location',
+        'email', 'phoneDisplay', 'whatsappUrl', 'defaultLang',
+        'aboutTitleId', 'aboutTitleEn', 'aboutParagraphsId', 'aboutParagraphsEn',
+        'visionNarrativeId', 'visionNarrativeEn', 'visionInterests',
+        'updatedByUid', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'fullName', 'shortName', 'professionalTitle', 'tagline', 'location',
+        'email', 'phoneDisplay', 'whatsappUrl', 'linkedinUrl', 'githubUrl',
+        'defaultLang', 'aboutTitleId', 'aboutTitleEn',
+        'aboutParagraphsId', 'aboutParagraphsEn',
+        'visionNarrativeId', 'visionNarrativeEn', 'visionInterests',
+        'updatedByUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidString(data.fullName, 1, 120) &&
+      isValidString(data.shortName, 1, 80) &&
+      isValidString(data.professionalTitle, 1, 200) &&
+      isValidString(data.tagline, 1, 200) &&
+      isValidString(data.location, 1, 120) &&
+      isValidString(data.email, 3, 150) &&
+      isValidString(data.phoneDisplay, 4, 40) &&
+      isValidString(data.whatsappUrl, 10, 200) &&
+      (!('linkedinUrl' in data) || isValidString(data.linkedinUrl, 0, 300)) &&
+      (!('githubUrl' in data) || isValidString(data.githubUrl, 0, 300)) &&
+      data.defaultLang in ['id', 'en'] &&
+      isValidString(data.aboutTitleId, 1, 200) &&
+      isValidString(data.aboutTitleEn, 1, 200) &&
+      isValidStringList(data.aboutParagraphsId, 10) &&
+      isValidStringList(data.aboutParagraphsEn, 10) &&
+      isValidString(data.visionNarrativeId, 1, 1000) &&
+      isValidString(data.visionNarrativeEn, 1, 1000) &&
+      isValidStringList(data.visionInterests, 20) &&
+      isValidId(data.updatedByUid) &&
+      data.updatedByUid == request.auth.uid &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidExperience(data) {
+      return data.keys().hasAll([
+        'role', 'company', 'periodId', 'periodEn', 'domainId', 'domainEn',
+        'responsibilitiesId', 'responsibilitiesEn', 'sortOrder', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'role', 'company', 'periodId', 'periodEn', 'domainId', 'domainEn',
+        'responsibilitiesId', 'responsibilitiesEn', 'sortOrder', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidString(data.role, 1, 150) &&
+      isValidString(data.company, 1, 200) &&
+      isValidString(data.periodId, 1, 100) &&
+      isValidString(data.periodEn, 1, 100) &&
+      isValidString(data.domainId, 1, 150) &&
+      isValidString(data.domainEn, 1, 150) &&
+      isValidStringList(data.responsibilitiesId, 20) &&
+      isValidStringList(data.responsibilitiesEn, 20) &&
+      data.sortOrder is number &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidSkillCategory(data) {
+      return data.keys().hasAll([
+        'title', 'subtitleId', 'subtitleEn', 'items', 'sortOrder', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title', 'subtitleId', 'subtitleEn', 'items', 'sortOrder', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidString(data.title, 1, 120) &&
+      isValidString(data.subtitleId, 1, 200) &&
+      isValidString(data.subtitleEn, 1, 200) &&
+      isValidStringList(data.items, 30) &&
+      data.sortOrder is number &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidEducation(data) {
+      return data.keys().hasAll([
+        'institution', 'degreeId', 'degreeEn', 'period', 'sortOrder', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'institution', 'degreeId', 'degreeEn', 'period', 'gpa', 'highlightId', 'highlightEn',
+        'sortOrder', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidString(data.institution, 1, 180) &&
+      isValidString(data.degreeId, 1, 180) &&
+      isValidString(data.degreeEn, 1, 180) &&
+      isValidString(data.period, 1, 60) &&
+      (!('gpa' in data) || isValidString(data.gpa, 0, 20)) &&
+      (!('highlightId' in data) || isValidString(data.highlightId, 0, 300)) &&
+      (!('highlightEn' in data) || isValidString(data.highlightEn, 0, 300)) &&
+      data.sortOrder is number &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidCertification(data) {
+      return data.keys().hasAll([
+        'title', 'focusId', 'focusEn', 'iconKey', 'sortOrder', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title', 'focusId', 'focusEn', 'iconKey', 'sortOrder', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidString(data.title, 1, 180) &&
+      isValidString(data.focusId, 1, 180) &&
+      isValidString(data.focusEn, 1, 180) &&
+      data.iconKey in ['office', 'tech', 'network', 'database', 'language', 'hr', 'talent'] &&
+      data.sortOrder is number &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll([
+        'senderUid', 'senderName', 'senderEmail', 'subject', 'message',
+        'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'senderUid', 'senderName', 'senderEmail', 'organization', 'subject', 'message',
+        'status', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.senderUid) &&
+      isValidString(data.senderName, 1, 120) &&
+      isValidString(data.senderEmail, 3, 160) &&
+      (!('organization' in data) || isValidString(data.organization, 0, 160)) &&
+      isValidString(data.subject, 1, 160) &&
+      isValidString(data.message, 5, 2000) &&
+      data.status in ['new', 'reviewed'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // --- Connectivity Verification Doc ---
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Portfolio Root & Subcollections ---
+    match /portfolio/{portfolioId} {
+      allow get: if isValidId(portfolioId) && portfolioId == 'main';
+      allow create: if isAdmin() &&
+        isValidId(portfolioId) &&
+        portfolioId == 'main' &&
+        isValidPortfolioProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(portfolioId) &&
+        portfolioId == 'main' &&
+        isValidPortfolioProfile(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'shortName', 'professionalTitle', 'tagline', 'location',
+          'email', 'phoneDisplay', 'whatsappUrl', 'linkedinUrl', 'githubUrl',
+          'defaultLang', 'aboutTitleId', 'aboutTitleEn',
+          'aboutParagraphsId', 'aboutParagraphsEn',
+          'visionNarrativeId', 'visionNarrativeEn', 'visionInterests',
+          'updatedByUid', 'updatedAt'
+        ]);
+
+      match /experiences/{experienceId} {
+        allow get: if isValidId(portfolioId) && isValidId(experienceId) && portfolioId == 'main';
+        allow list: if isValidId(portfolioId) && portfolioId == 'main';
+        allow create: if isAdmin() &&
+          isValidId(portfolioId) &&
+          isValidId(experienceId) &&
+          portfolioId == 'main' &&
+          exists(/databases/$(database)/documents/portfolio/$(portfolioId)) &&
+          isValidExperience(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isAdmin() &&
+          isValidId(portfolioId) &&
+          isValidId(experienceId) &&
+          portfolioId == 'main' &&
+          exists(/databases/$(database)/documents/portfolio/$(portfolioId)) &&
+          isValidExperience(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'role', 'company', 'periodId', 'periodEn', 'domainId', 'domainEn',
+            'responsibilitiesId', 'responsibilitiesEn', 'sortOrder', 'updatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(portfolioId) && isValidId(experienceId) && portfolioId == 'main';
+      }
+
+      match /skillCategories/{categoryId} {
+        allow get: if isValidId(portfolioId) && isValidId(categoryId) && portfolioId == 'main';
+        allow list: if isValidId(portfolioId) && portfolioId == 'main';
+        allow create: if isAdmin() &&
+          isValidId(portfolioId) &&
+          isValidId(categoryId) &&
+          portfolioId == 'main' &&
+          exists(/databases/$(database)/documents/portfolio/$(portfolioId)) &&
+          isValidSkillCategory(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isAdmin() &&
+          isValidId(portfolioId) &&
+          isValidId(categoryId) &&
+          portfolioId == 'main' &&
+          exists(/databases/$(database)/documents/portfolio/$(portfolioId)) &&
+          isValidSkillCategory(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'subtitleId', 'subtitleEn', 'items', 'sortOrder', 'updatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(portfolioId) && isValidId(categoryId) && portfolioId == 'main';
+      }
+
+      match /educations/{educationId} {
+        allow get: if isValidId(portfolioId) && isValidId(educationId) && portfolioId == 'main';
+        allow list: if isValidId(portfolioId) && portfolioId == 'main';
+        allow create: if isAdmin() &&
+          isValidId(portfolioId) &&
+          isValidId(educationId) &&
+          portfolioId == 'main' &&
+          exists(/databases/$(database)/documents/portfolio/$(portfolioId)) &&
+          isValidEducation(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isAdmin() &&
+          isValidId(portfolioId) &&
+          isValidId(educationId) &&
+          portfolioId == 'main' &&
+          exists(/databases/$(database)/documents/portfolio/$(portfolioId)) &&
+          isValidEducation(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'institution', 'degreeId', 'degreeEn', 'period', 'gpa',
+            'highlightId', 'highlightEn', 'sortOrder', 'updatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(portfolioId) && isValidId(educationId) && portfolioId == 'main';
+      }
+
+      match /certifications/{certId} {
+        allow get: if isValidId(portfolioId) && isValidId(certId) && portfolioId == 'main';
+        allow list: if isValidId(portfolioId) && portfolioId == 'main';
+        allow create: if isAdmin() &&
+          isValidId(portfolioId) &&
+          isValidId(certId) &&
+          portfolioId == 'main' &&
+          exists(/databases/$(database)/documents/portfolio/$(portfolioId)) &&
+          isValidCertification(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isAdmin() &&
+          isValidId(portfolioId) &&
+          isValidId(certId) &&
+          portfolioId == 'main' &&
+          exists(/databases/$(database)/documents/portfolio/$(portfolioId)) &&
+          isValidCertification(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'focusId', 'focusEn', 'iconKey', 'sortOrder', 'updatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(portfolioId) && isValidId(certId) && portfolioId == 'main';
+      }
+    }
+
+    // --- Recruiter / Visitor Inquiries (PII Protected) ---
+    match /inquiries/{inquiryId} {
+      allow get: if isVerifiedUser() && isValidId(inquiryId) && (
+        existing().senderUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() || resource.data.senderUid == request.auth.uid
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(inquiryId) &&
+        isValidInquiry(incoming()) &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(inquiryId) &&
+        existing().status == 'new' &&
+        isValidInquiry(incoming()) &&
+        incoming().senderUid == existing().senderUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(inquiryId);
+    }
+  }
+}
